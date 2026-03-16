@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Phòng Chat Của Chúng Mình</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        body { height: 100dvh; overscroll-behavior-y: none; margin: 0; }
+        
+        /* Hiệu ứng mượt cho panel sticker */
+        .sticker-panel-enter { transform: translateY(100%); opacity: 0; }
+        .sticker-panel-active { transform: translateY(0); opacity: 1; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+    </style>
+</head>
+<body class="bg-gray-100 antialiased text-gray-800">
+
+    <!-- MÀN HÌNH ĐĂNG NHẬP -->
+    <div id="login-screen" class="fixed inset-0 bg-pink-50 z-50 flex flex-col items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-xl p-8 w-full max-w-sm text-center border border-pink-100">
+            <div class="text-4xl mb-4">💌</div>
+            <h2 id="login-title" class="text-2xl font-bold text-gray-800 mb-6">Bạn là ai?</h2>
+            
+            <div id="step-1-name" class="flex flex-col gap-4">
+                <button id="btn-tuan" class="bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold py-4 rounded-2xl transition shadow-sm">Tuấn</button>
+                <button id="btn-yen" class="bg-pink-100 hover:bg-pink-200 text-pink-800 font-bold py-4 rounded-2xl transition shadow-sm">Yến</button>
+            </div>
+
+            <div id="step-2-dob" class="hidden flex flex-col gap-4">
+                <p id="dob-prompt" class="text-gray-600 font-medium"></p>
+                <input type="text" id="dob-input" placeholder="DD/MM/YYYY" class="bg-gray-50 border border-gray-300 text-gray-900 rounded-xl focus:ring-pink-500 focus:border-pink-500 block w-full p-3 text-center text-lg tracking-widest" autocomplete="off">
+                <button id="btn-verify" class="bg-pink-600 hover:bg-pink-700 text-white font-bold py-3 rounded-xl transition shadow-md mt-2">Xác nhận</button>
+                <button id="btn-back" class="text-sm text-gray-500 mt-2 hover:underline">Quay lại</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GIAO DIỆN CHAT -->
+    <div id="chat-app" class="hidden flex-col w-full h-full">
+        <!-- Header -->
+        <header class="bg-white border-b border-gray-200 p-4 shadow-sm flex-none z-10 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-pink-100 flex items-center justify-center text-xl">💕</div>
+                <div>
+                    <h1 class="text-lg font-bold text-gray-800 leading-tight">Xao Xuyến</h1>
+                    <!-- Dòng trạng thái online/offline đã được tạo ID để JS cập nhật -->
+                    <p id="partner-status" class="text-xs text-gray-400 font-medium">Đang kiểm tra trạng thái...</p>
+                </div>
+            </div>
+        </header>
+
+        <!-- Khu vực hiển thị tin nhắn -->
+        <main id="chat-container" class="flex-1 overflow-y-auto p-4 flex flex-col gap-4 no-scrollbar relative bg-[#f4f4f5]">
+            <div class="text-center text-xs text-gray-400 my-4 bg-gray-200 inline-block px-3 py-1 rounded-full mx-auto">
+                Bắt đầu cuộc trò chuyện
+            </div>
+        </main>
+
+        <!-- Khu vực nhập tin nhắn (có bọc relative để gắn bảng sticker) -->
+        <footer class="bg-white border-t border-gray-200 p-3 pb-safe flex-none shadow-[0_-2px_10px_rgba(0,0,0,0.02)] relative">
+            
+            <!-- Bảng Sticker (Ẩn mặc định) -->
+            <div id="sticker-panel" class="hidden absolute bottom-full left-0 w-full bg-white border-t border-gray-200 p-3 shadow-lg rounded-t-3xl z-20">
+                <div class="text-xs text-gray-500 font-medium mb-2 ml-2">Gửi Sticker</div>
+                <div class="grid grid-cols-4 gap-3 max-h-48 overflow-y-auto no-scrollbar pb-2" id="sticker-grid">
+                    <!-- Các sticker sẽ được JS đổ vào đây -->
+                </div>
+            </div>
+
+            <form id="chat-form" class="flex gap-2 items-end">
+                <!-- Nút bật tắt Sticker -->
+                <button type="button" id="btn-sticker" class="text-pink-500 hover:bg-pink-50 p-2 rounded-full transition-colors flex-none mb-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-7 h-7">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.182 15.182a4.5 4.5 0 01-6.364 0M21 12a9 9 0 11-18 0 9 9 0 0118 0zM9.75 9.75c0 .414-.168.75-.375.75S9 10.164 9 9.75 9.168 9 9.375 9s.375.336.375.75zm-.375 0h.008v.015h-.008V9.75zm5.625 0c0 .414-.168.75-.375.75s-.375-.336-.375-.75.168-.75.375-.75.375.336.375.75zm-.375 0h.008v.015h-.008V9.75z" />
+                    </svg>
+                </button>
+
+                <textarea 
+                    id="message-input" 
+                    placeholder="Nhắn tin..." 
+                    class="flex-1 bg-gray-100 rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-pink-400 border border-transparent transition-all resize-none no-scrollbar max-h-32"
+                    rows="1"
+                ></textarea>
+
+                <button type="submit" class="bg-pink-600 hover:bg-pink-700 text-white rounded-full w-12 h-12 flex-none flex items-center justify-center transition-colors focus:outline-none mb-0.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 ml-1">
+                        <path d="M3.478 2.404a.75.75 0 0 0-.926.941l2.432 7.905H13.5a.75.75 0 0 1 0 1.5H4.984l-2.432 7.905a.75.75 0 0 0 .926.94 60.519 60.519 0 0 0 18.445-8.986.75.75 0 0 0 0-1.218A60.517 60.517 0 0 0 3.478 2.404Z" />
+                    </svg>
+                </button>
+            </form>
+        </footer>
+    </div>
+
+    <script type="module">
+        // Import thêm các hàm quản lý kết nối (onValue, onDisconnect, set, serverTimestamp)
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getDatabase, ref, push, onChildAdded, onValue, onDisconnect, set, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+
+        // ==========================================
+        // ⚠️ THAY THẾ CONFIG FIREBASE CỦA BẠN VÀO ĐÂY
+        // ==========================================
+        const firebaseConfig = {
+            apiKey: "ĐIỀN_API_KEY_CỦA_BẠN_VÀO_ĐÂY",
+            authDomain: "ĐIỀN_PROJECT_ID.firebaseapp.com",
+            databaseURL: "https://inbound-scs-default-rtdb.firebaseio.com/",
+            projectId: "ĐIỀN_PROJECT_ID",
+            storageBucket: "ĐIỀN_PROJECT_ID.appspot.com",
+            messagingSenderId: "ĐIỀN_SENDER_ID",
+            appId: "ĐIỀN_APP_ID"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const messagesRef = ref(db, 'messages_tuan_yen');
+
+        // Danh sách mã sticker (Sử dụng biểu tượng động chất lượng cao của Google)
+        const stickerCodes = [
+            '1f496', '1f970', '1f97a', '1f62d', '1f621', '1f389', '1f43b', '1f430', 
+            '1f48b', '1f618', '2728', '1f339', '2764', '1f495', '1f49d', '1f49e', 
+            '1f602', '1f923', '1f60e', '1f929', '1f634', '1f924', '1f92a', '1f92b',
+            '1f436', '1f431', '1f43c', '1f438', '1f338', '1f381', '1f382', '1f388',
+            '1f44d', '270c', '1f64f', '1f4a5', '1f31f', '1f4ab', '1f4af', '1f4a4'
+        ];
+
+        const userProfiles = {
+            "Tuấn": "17/10/1994",
+            "Yến": "08/08/2001"
+        };
+
+        const loginScreen = document.getElementById('login-screen');
+        const chatApp = document.getElementById('chat-app');
+        const step1Name = document.getElementById('step-1-name');
+        const step2Dob = document.getElementById('step-2-dob');
+        const dobInput = document.getElementById('dob-input');
+        const loginTitle = document.getElementById('login-title');
+        
+        let selectedName = "";
+        let currentUser = localStorage.getItem('chat_identity');
+        let lastSender = "";
+
+        if (currentUser && userProfiles[currentUser]) {
+            startChat();
+        }
+
+        document.getElementById('btn-tuan').addEventListener('click', () => showDobInput('Tuấn'));
+        document.getElementById('btn-yen').addEventListener('click', () => showDobInput('Yến'));
+
+        function showDobInput(name) {
+            selectedName = name;
+            step1Name.classList.add('hidden');
+            step2Dob.classList.remove('hidden');
+            document.getElementById('dob-prompt').innerText = `Nhập ngày sinh của ${name}:`;
+            loginTitle.innerText = "Xác thực bảo mật 🔒";
+            dobInput.focus();
+        }
+
+        document.getElementById('btn-back').addEventListener('click', () => {
+            step2Dob.classList.add('hidden');
+            step1Name.classList.remove('hidden');
+            loginTitle.innerText = "Bạn là ai?";
+            dobInput.value = "";
+        });
+
+        document.getElementById('btn-verify').addEventListener('click', () => {
+            if (dobInput.value.trim() === userProfiles[selectedName]) {
+                currentUser = selectedName;
+                localStorage.setItem('chat_identity', currentUser);
+                startChat();
+            } else {
+                alert("Ngày sinh không chính xác!");
+            }
+        });
+
+        function startChat() {
+            loginScreen.classList.add('hidden');
+            chatApp.classList.remove('hidden');
+            chatApp.classList.add('flex');
+
+            const chatContainer = document.getElementById('chat-container');
+            const chatForm = document.getElementById('chat-form');
+            const messageInput = document.getElementById('message-input');
+            const partnerStatusEl = document.getElementById('partner-status');
+
+            // ---- TÍNH NĂNG 1: THEO DÕI TRẠNG THÁI ONLINE / OFFLINE ----
+            const partnerName = currentUser === "Tuấn" ? "Yến" : "Tuấn";
+            const myStatusRef = ref(db, `status/${currentUser}`);
+            const partnerStatusRef = ref(db, `status/${partnerName}`);
+            const connectedRef = ref(db, '.info/connected');
+
+            // Khi bản thân mình có kết nối mạng tới Firebase
+            onValue(connectedRef, (snap) => {
+                if (snap.val() === true) {
+                    // Cài đặt: Khi mất kết nối (tắt tab, mất mạng), tự động đổi status thành false
+                    onDisconnect(myStatusRef).set({ online: false, last_changed: serverTimestamp() }).then(() => {
+                        // Hiện tại đang có mạng -> báo online
+                        set(myStatusRef, { online: true, last_changed: serverTimestamp() });
+                    });
+                }
+            });
+
+            // Lắng nghe trạng thái của người kia
+            onValue(partnerStatusRef, (snap) => {
+                const status = snap.val();
+                if (status && status.online) {
+                    partnerStatusEl.textContent = '🟢 Đang hoạt động';
+                    partnerStatusEl.className = 'text-xs text-green-500 font-medium';
+                } else {
+                    partnerStatusEl.textContent = '⚪ Ngoại tuyến';
+                    partnerStatusEl.className = 'text-xs text-gray-400 font-medium';
+                }
+            });
+
+            // ---- TÍNH NĂNG 2: XỬ LÝ STICKER ----
+            const btnSticker = document.getElementById('btn-sticker');
+            const stickerPanel = document.getElementById('sticker-panel');
+            const stickerGrid = document.getElementById('sticker-grid');
+
+            // Tạo danh sách sticker
+            stickerCodes.forEach(code => {
+                const img = document.createElement('img');
+                img.src = `https://fonts.gstatic.com/s/e/notoemoji/latest/${code}/512.webp`;
+                img.className = "w-16 h-16 object-contain cursor-pointer hover:scale-110 transition-transform bg-gray-50 rounded-xl p-2";
+                
+                // Khi bấm vào 1 sticker
+                img.onclick = () => {
+                    sendData(img.src, 'sticker');
+                    stickerPanel.classList.add('hidden'); // Gửi xong thì đóng bảng sticker
+                };
+                stickerGrid.appendChild(img);
+            });
+
+            // Bật/tắt bảng sticker
+            btnSticker.onclick = () => {
+                stickerPanel.classList.toggle('hidden');
+            };
+
+            const formatTime = (timestamp) => {
+                if (!timestamp) return "";
+                const d = new Date(timestamp);
+                return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+            };
+
+            const scrollToBottom = () => {
+                setTimeout(() => chatContainer.scrollTop = chatContainer.scrollHeight, 50);
+            };
+
+            messageInput.addEventListener('input', function() {
+                this.style.height = 'auto';
+                this.style.height = (this.scrollHeight) + 'px';
+                if(this.value === '') this.style.height = 'auto';
+            });
+
+            // Lắng nghe dữ liệu (cả text và sticker)
+            onChildAdded(messagesRef, (snapshot) => {
+                const data = snapshot.val();
+                const isMe = data.sender === currentUser;
+                const showName = !isMe && (data.sender !== lastSender);
+                lastSender = data.sender;
+
+                const messageWrapper = document.createElement('div');
+                messageWrapper.className = `flex w-full ${isMe ? 'justify-end' : 'justify-start'}`;
+
+                const contentDiv = document.createElement('div');
+                contentDiv.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-[75%]`;
+
+                if (showName) {
+                    const nameLabel = document.createElement('span');
+                    nameLabel.className = 'text-xs text-gray-500 mb-1 ml-2 font-medium';
+                    nameLabel.textContent = data.sender;
+                    contentDiv.appendChild(nameLabel);
+                }
+
+                // Phân loại hiển thị: Text hoặc Sticker
+                if (data.type === 'sticker') {
+                    const stickerImg = document.createElement('img');
+                    stickerImg.src = data.text; // data.text lúc này chứa đường link ảnh sticker
+                    stickerImg.className = "w-28 h-28 object-contain drop-shadow-md"; 
+                    contentDiv.appendChild(stickerImg);
+                } else {
+                    const messageBubble = document.createElement('div');
+                    messageBubble.className = `px-4 py-2.5 rounded-2xl ${
+                        isMe 
+                        ? 'bg-pink-600 text-white rounded-br-sm shadow-sm' 
+                        : 'bg-white border border-gray-200 text-gray-800 rounded-bl-sm shadow-sm'
+                    }`;
+                    messageBubble.style.whiteSpace = "pre-wrap"; 
+                    messageBubble.textContent = data.text;
+                    contentDiv.appendChild(messageBubble);
+                }
+
+                const timeLabel = document.createElement('span');
+                timeLabel.className = 'text-[10px] text-gray-400 mt-1 mx-1';
+                timeLabel.textContent = formatTime(data.timestamp);
+                contentDiv.appendChild(timeLabel);
+
+                messageWrapper.appendChild(contentDiv);
+                chatContainer.appendChild(messageWrapper);
+                scrollToBottom();
+            });
+
+            // Hàm Gửi dữ liệu chung (dùng cho cả Text và Sticker)
+            const sendData = (content, msgType = 'text') => {
+                if (content.trim() === '') return;
+                push(messagesRef, {
+                    sender: currentUser,
+                    text: content,
+                    type: msgType, // Thêm trường type để phân biệt
+                    timestamp: Date.now() 
+                }).then(() => {
+                    if (msgType === 'text') {
+                        messageInput.value = '';
+                        messageInput.style.height = 'auto';
+                        messageInput.focus();
+                    }
+                }).catch(err => alert("Lỗi mạng, chưa gửi được!"));
+            };
+
+            // Gửi text khi bấm Submit
+            chatForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                sendData(messageInput.value, 'text');
+            });
+
+            messageInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    chatForm.dispatchEvent(new Event('submit'));
+                }
+            });
+
+            window.addEventListener('resize', scrollToBottom);
+        }
+    </script>
+</body>
+</html>
